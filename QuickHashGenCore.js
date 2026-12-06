@@ -163,7 +163,9 @@ function toHex(i, length) {
 	return ("0000000000000000".slice(0, length - s.length) + s).slice(-length);
 }
 
-// Formats a byte string (see utf8Encode) as a C string literal.
+// Formats a byte string (see utf8Encode) as a C string literal. A "?" that
+// follows a "?" is written as "\?", so the literal never contains "??", which
+// starts a trigraph (e.g. "??!" is "|") in compilers that enable them.
 function escapeCString(s) {
 	if (/[^\x00-\xff]/.test(s)) throw new Error("escapeCString expects a byte string (char codes 0-255)");
 	var o = '"';
@@ -172,7 +174,7 @@ function escapeCString(s) {
 	for (var i = 0; i < s.length; ++i) {
 		var c = s[i];
 		var v = c.charCodeAt(0);
-		if (v < 32 || v >= 127 || c === '\"' || c === "\\" || forbid.indexOf(c) >= 0) {
+		if (v < 32 || v >= 127 || c === '\"' || c === "\\" || (c === "?" && i > 0 && s[i - 1] === "?") || forbid.indexOf(c) >= 0) {
 			forbid = "";
 			o += s.substring(b, i);
 			var index = C_ESCAPE_CODES.indexOf(c);
@@ -818,6 +820,9 @@ function QuickHashGen(
 			tableData: function (pre) {
 				return numberListToC(foundSolution.table, 16, 0, pre);
 			},
+			unusedPointer: function () {
+				return cExpression.indexOf("p[") < 0 ? UNUSED_POINTER_LINE : "";
+			},
 			hashExpression: function () {
 				return cExpression;
 			},
@@ -931,6 +936,22 @@ function iterationsFor(stringsLength, base) {
 	return v > 0 ? v : 1;
 }
 
+var POINTER_LINE = "\tconst unsigned char* p = (const unsigned char*) s;\n";
+var UNUSED_POINTER_LINE = "\t(void) p; /* the hash expression reads no characters */\n";
+
+// Adds or removes UNUSED_POINTER_LINE after the p declaration in C code to match
+// whether its hash expression reads p.
+function syncUnusedPointerLine(code, cExpression) {
+	var at = code.indexOf(POINTER_LINE);
+	if (at < 0) return code;
+	var after = at + POINTER_LINE.length;
+	var has = code.substr(after, UNUSED_POINTER_LINE.length) === UNUSED_POINTER_LINE;
+	var wanted = cExpression.indexOf("p[") < 0;
+	if (has && !wanted) return code.slice(0, after) + code.slice(after + UNUSED_POINTER_LINE.length);
+	if (!has && wanted) return code.slice(0, after) + UNUSED_POINTER_LINE + code.slice(after);
+	return code;
+}
+
 function makeCTemplate(options) {
 	options = options || {};
 	var zeroTerminated = !!options.zeroTerminated;
@@ -939,6 +960,8 @@ function makeCTemplate(options) {
 	var includeSeed = !!options.includeSeedComment;
 	var includeAssert = !!options.includeAssert;
 	var seedLine = includeSeed ? "// Seed: ${seed}\n" : "";
+	// ${unusedPointer} adds UNUSED_POINTER_LINE when the hash expression reads no
+	// characters, so -Wall doesn't warn about the unused p.
 	if (zeroTerminated) {
 		return (
 			header +
@@ -952,7 +975,8 @@ function makeCTemplate(options) {
 			"\tstatic const int HASH_TABLE[${tableSize}] = {\n" +
 			"\t\t${tableData}\n" +
 			"\t};\n" +
-			"\tconst unsigned char* p = (const unsigned char*) s;\n" +
+			POINTER_LINE +
+			"${unusedPointer}" +
 			(includeAssert ? "\tassert(s[n] == '\\0');\n" : "") +
 			"\tif (n < ${minLength} || n > ${maxLength}) return -1;\n" +
 			"\tint stringIndex = HASH_TABLE[${hashExpression}];\n" +
@@ -972,7 +996,8 @@ function makeCTemplate(options) {
 			"\tstatic const int HASH_TABLE[${tableSize}] = {\n" +
 			"\t\t${tableData}\n" +
 			"\t};\n" +
-			"\tconst unsigned char* p = (const unsigned char*) s;\n" +
+			POINTER_LINE +
+			"${unusedPointer}" +
 			"\t// zero-termination not expected\n" +
 			"\tif (n < ${minLength} || n > ${maxLength}) return -1;\n" +
 			"\tint stringIndex = HASH_TABLE[${hashExpression}];\n" +
@@ -1085,6 +1110,9 @@ function updateCCodeWithSolution(code, qh, foundSolution, templateOptions) {
 
 	// 3) The HASH_TABLE size literal
 	code = code.slice(0, parts.sizeOpen + 1) + String(foundSolution.table.length) + code.slice(parts.sizeClose);
+
+	// 3b) The "(void) p;" line, present only if the new expression reads no characters
+	code = syncUnusedPointerLine(code, cExpr);
 
 	// 4) Update or insert seed comment after the built-with header
 	var builtIdx = code.indexOf("/* Built with QuickHashGen");

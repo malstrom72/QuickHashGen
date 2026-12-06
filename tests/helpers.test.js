@@ -153,4 +153,32 @@ console.log("helpers tests passed");
 	}
 }
 
+// "(void) p;" is emitted only when the hash expression reads no characters (else
+// -Wall warns about an unused p), and patching keeps it in sync with the expression
+{
+	const UNUSED = "\t(void) p; /* the hash expression reads no characters */\n";
+	const opts = { zeroTerminated: true, functionName: "lookup", header: "/* Built with QuickHashGen */\n", includeSeedComment: true };
+	const solve = (strings, seed) => {
+		const b = core.computeTableBounds(strings);
+		const qh = new core.QuickHashGen(strings, b.minSize, b.maxSize, true, true, true, false, false, seed);
+		const rng = new core.XorshiftPRNG2x32(seed);
+		let best = null;
+		while (qh.getTestedCount() < 1000) {
+			const found = core.scheduleStep(qh, best, rng, strings.length, 1000 - qh.getTestedCount());
+			if (found && (best === null || found.cost < best.cost)) best = found;
+		}
+		return { qh, best, full: qh.generateCOutput(core.makeCTemplate(opts), best) };
+	};
+	const byLength = solve(["a", "bb", "ccc"], 1); // n alone separates these
+	assert(!byLength.qh.generateCExpression(byLength.best).includes("p["), byLength.full);
+	assert(byLength.full.includes(UNUSED), byLength.full);
+	const byChars = solve(["ab", "cd", "ef"], 1); // same length: must read characters
+	assert(byChars.qh.generateCExpression(byChars.best).includes("p["), byChars.full);
+	assert(!byChars.full.includes("(void) p;"), byChars.full);
+	// patching adds the line when the new expression doesn't read p, and removes it when it does
+	assert.strictEqual(core.updateCCodeWithSolution(byLength.full.replace(UNUSED, ""), byLength.qh, byLength.best, opts), byLength.full);
+	const withStale = byChars.full.replace("(const unsigned char*) s;\n", "(const unsigned char*) s;\n" + UNUSED);
+	assert.strictEqual(core.updateCCodeWithSolution(withStale, byChars.qh, byChars.best, opts), byChars.full);
+}
+
 console.log("C code helper tests passed");

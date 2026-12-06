@@ -32,6 +32,15 @@ for (const s of ["caf\xc3\xa9", "\xff0", "\x05" + "0018", "a\0" + "7", '\x80\xfe
 }
 assert.strictEqual(core.escapeCString("caf\xc3\xa9"), '"caf\\xc3\\xa9"');
 
+// escapeCString never writes "??", which starts a trigraph ("??!" is "|" where trigraphs are enabled)
+assert.strictEqual(core.escapeCString("??!"), '"?\\?!"');
+assert.strictEqual(core.escapeCString("a???b?c"), '"a?\\?\\?b?c"');
+for (const s of ["??!", "???", "?", "!??", "??=??/??'??(??)??!??<??>??-"]) {
+	const escaped = core.escapeCString(s);
+	assert(!escaped.includes("??"), escaped);
+	assert.strictEqual(core.parseCString(escaped)[0], s);
+}
+
 // plain input lines are UTF-8 too
 assert.deepStrictEqual(core.parseQuickHashGenInput('caf\u00e9\n"\\xe9"\n'), ["caf\xc3\xa9", "\xe9"]);
 

@@ -176,6 +176,8 @@ These make it easier to integrate the engine and keep behavior consistent:
 - `makeCTemplate(options)`:
   - Builds a C template string for `generateCOutput`.
   - Options: `{ zeroTerminated, functionName, header?, includeAssert?, includeSeedComment? }`.
+  - Its `${unusedPointer}` slot becomes `(void) p;` when the hash expression reads no characters,
+    so the generated code compiles without warnings under `-Wall -Wextra`.
 
 - `computeTableBounds(strings)`:
   - Returns `{ minSize, maxSize }` where `minSize` is the next power of two ≥ `strings.length` and

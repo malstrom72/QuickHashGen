@@ -2,7 +2,7 @@
 // Seed: 19
 static int lookup(int n /* string length */, const char* s /* string (zero terminated) */) {
 	static const char* STRINGS[10] = {
-		"!!!", "!!@", "!@!", "@!!", "???", "??!", "?!?", "!??", "###", "##!"
+		"!!!", "!!@", "!@!", "@!!", "?\?\?", "?\?!", "?!?", "!?\?", "###", "##!"
 	};
 	static const int HASH_TABLE[32] = {
 		-1, -1, -1, 0, 1, 2, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 
