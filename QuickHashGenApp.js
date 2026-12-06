@@ -88,7 +88,21 @@ if (elements.requireZeroTermination)
 		try {
 			var code = elements.editor.value || "";
 			if (code) {
-				elements.editor.value = rewriteZeroTerminationMode(code, elements.requireZeroTermination.checked);
+				var zeroTerminated = elements.requireZeroTermination.checked;
+				code = rewriteZeroTerminationMode(code, zeroTerminated);
+				if (!zeroTerminated) {
+					// The current expression may read the terminator at p[minLength].
+					var list = [];
+					try {
+						list = parseStringsFromEditor(code);
+					} catch (parseErr) {
+						console.error("Failed to parse strings for the zero-termination check", parseErr);
+					}
+					var minLength = Infinity;
+					for (var k = 0; k < list.length; ++k) minLength = Math.min(minLength, list[k].length);
+					if (list.length) code = invalidateZeroTerminatedExpression(code, minLength);
+				}
+				elements.editor.value = code;
 				lastInputText = elements.editor.value;
 			}
 		} catch (err) {
@@ -153,32 +167,7 @@ function copyHashes() {
 }
 window.copyHashes = copyHashes;
 function parseStringsFromEditor(text) {
-	var p = text.indexOf("STRINGS");
-	if (p >= 0) {
-		p = text.indexOf("{", p);
-		if (p < 0) throw new Error("No '{' after STRINGS.");
-		var i = p + 1,
-			depth = 1,
-			body = "";
-		while (i < text.length && depth > 0) {
-			var ch = text[i++];
-			if (ch === "{") depth++;
-			else if (ch === "}") depth--;
-			if (depth > 0) body += ch;
-		}
-		var out = [],
-			j = 0;
-		while (j < body.length) {
-			while (j < body.length && body[j] !== '"' && body[j] !== "'") j++;
-			if (j >= body.length) break;
-			var parsed = parseCString(body.slice(j));
-			out.push(parsed[0]);
-			j += parsed[1];
-		}
-		if (out.length === 0) throw new Error("Found STRINGS but no string literals.");
-		return out;
-	}
-	return parseQuickHashGenInput(text);
+	return parseStringsFromCode(text);
 }
 // findInitializerRange and findMatchingSquare are provided by the core.
 
@@ -420,7 +409,7 @@ function runSelfTests() {
 		}
 	}
 	T("escape/parse roundtrip", function () {
-		var s = "hej \n \"''\\ \x04 \u2414 \0 \r du";
+		var s = "hej \n \"''\\ \x04 \xe2\x90\x94 \0 \r du";
 		var esc = escapeCString(s);
 		var back = parseCString(esc)[0];
 		if (back !== s) throw new Error("roundtrip");

@@ -9,6 +9,8 @@ node "$DIR/parseCString.test.js"
 node "$DIR/cli.test.js"
 node "$DIR/search.test.js"
 node "$DIR/helpers.test.js"
+node "$DIR/unsignedMul.test.js"
+node "$DIR/bytes.test.js"
 
 node "$ROOT/QuickHashGenCLI.node.js" --seed 1 --tests 1000 "$DIR/input1.txt" > "$DIR/out1.c"
 # help flag should print usage and succeed
