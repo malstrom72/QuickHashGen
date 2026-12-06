@@ -27,6 +27,6 @@ static int lookup(int n /* string length */, const char* s /* string (zero termi
 	};
 	const unsigned char* p = (const unsigned char*) s;
 	if (n < 5 || n > 5) return -1;
-	int stringIndex = HASH_TABLE[((p[1] * p[3] - n * p[1] ^ (0u + (p[4] ^ (0u + ((0u + 67u) << 5) - n) << 29 ^ (0u + n) >> 25) * (p[0] + (92u - n - p[2]) * 85u)) >> 6) - 76u) & 255u];
+	int stringIndex = HASH_TABLE[(((0u + p[1]) * p[3] - (0u + n) * p[1] ^ (0u + (p[4] ^ (0u + ((0u + 67u) << 5) - n) << 29 ^ (0u + n) >> 25) * (p[0] + (92u - n - p[2]) * 85u)) >> 6) - 76u) & 255u];
 	return (stringIndex >= 0 && strcmp(s, STRINGS[stringIndex]) == 0) ? stringIndex : -1;
 }
